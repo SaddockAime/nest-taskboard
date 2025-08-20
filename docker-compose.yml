@@ -1,0 +1,63 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: taskboard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - '${DB_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - taskboard-network
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USERNAME} -d ${DB_DATABASE}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Task Board API Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taskboard-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${PORT:-3000}
+      # Database configuration - using internal postgres service
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # JWT Secret
+      JWT_SECRET: ${JWT_SECRET}
+      # CORS configuration
+      FRONTEND_URL: ${FRONTEND_URL:-*}
+    ports:
+      - '${PORT:-3000}:${PORT:-3000}'
+    volumes:
+      - app_logs:/usr/src/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - taskboard-network
+
+volumes:
+  postgres_data:
+    driver: local
+  app_logs:
+    driver: local
+
+networks:
+  taskboard-network:
+    driver: bridge
